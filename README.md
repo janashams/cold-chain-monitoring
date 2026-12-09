@@ -9,47 +9,94 @@ Multi-objective placement of **six monitoring gateways** in a simulated cold-sto
 
 ---
 
-## Quick start
+## Quick start — the main project file is a notebook
+
+The whole project lives in **`cold_chain_main.ipynb`** (no separate `.py` scripts). It regenerates `instance.npz`, runs every algorithm, validates the results and writes `results/` and `figures/`.
 
 ```bash
-# 1. Install dependencies
 pip install -r requirements.txt
-
-# 2. Generate the project instance (seed 2610)
-python src/generate_data.py          # writes instance.npz
-
-# 3. Run all experiments (3 methods × 5 seeds = 15 runs)
-python src/run_experiments.py        # writes results/runs.csv + figures/
-
-# 4. Rastrigin sanity check
-python src/rastrigin_check.py
+jupyter nbconvert --to notebook --execute --inplace cold_chain_main.ipynb
 ```
 
-> Replace the commands above with your actual entry points. The README **must** document the exact command required to run the project (submission requirement).
+Or open it in Jupyter / VS Code and choose **Restart & Run All** (about 15 s on a laptop).
 
-## Suggested repository structure
+## Repository structure
 
 ```
 .
-├── README.md                 # this file
-├── requirements.txt          # pinned Python packages
-├── instance.npz              # generated data (seed 2610)
-├── src/
-│   ├── generate_data.py      # R1 — data generator + instance.npz
-│   ├── objectives.py         # R1 — f1, f2, f3
-│   ├── constraints.py        # R2 — feasibility / violation V
-│   ├── pareto.py             # R2 — dominance, crowding distance, archive
-│   ├── mopso.py              # R1 — MOPSO update
-│   ├── mogwo.py              # R2 — MOGWO wolf update
-│   ├── random_search.py      # R3 — baseline
-│   ├── rastrigin_check.py    # R3 — single-objective PSO sanity check
-│   └── run_experiments.py    # R3 — protocol, metrics, plots
+├── README.md                    # this file
+├── requirements.txt             # numpy, scipy, matplotlib, jupyter
+├── cold_chain_main.ipynb        # MAIN WORK: all roles, run top to bottom
+├── instance.npz                 # generated data (seed 2610), written by the notebook
+├── Jaslim_R1_Final_Tested.zip   # Jaslim's original standalone R1 hand-over (archived)
 ├── results/
-│   └── runs.csv              # method, seed, evals, f1/f2/f3, HV, feasible fraction, seconds
-├── figures/                  # all required visual evidence (Section 9)
-└── report/
-    └── report.pdf            # final report (≤ 5 pages)
+│   ├── mopso_seed_{0..4}.npz    # final archive + full 3000-evaluation history per run
+│   ├── mogwo_seed_{0..4}.npz    # same format as MOPSO
+│   └── r1_r2_run_summary.csv    # archive size, feasible fraction, runtime, best f1/f2/f3
+└── figures/
+    ├── risk_and_nodes.png       # demand points over the 40×40 risk raster
+    ├── hourly_demand.png        # demand over 24 hours (heatmap + total-demand curve)
+    ├── objective_slice.png      # 2-D objective slice (f2)
+    ├── objective_slices_all.png # f1/f2/f3 slices with infeasible areas and local-minima counts
+    ├── worst_hour_vs_average.png# why the worst hour matters (S2-02 discussion point)
+    ├── mogwo_a_schedule.png     # MOGWO a: 2 → 0 over 99 updates
+    ├── r2_leader_selection.png  # crowding tournament favours isolated solutions
+    └── r2_integration_seed0_f1_f2.png
 ```
+
+## Notebook layout and progress by role
+
+| Part | Owner | Content | Status |
+|---|---|---|---|
+| Intro | — | Project introduction: problem, data modalities, formulation, methods, protocol |
+| 0 | — | Setup, constants (30 agents, 99 updates, 5 seeds, cap 100, V ≤ 1e-9) | ✅ Done |
+| 1 | **Jaslim (R1)** | Data generator (seed 2610), objectives f1/f2/f3, data and landscape plots | ✅ Done and verified |
+| 2 | **Jana (R2)** | Violation `V`, feasibility, dominance, feasibility-first comparison, crowding distance, shared archive, leader tournaments, unit tests | ✅ Done |
+| 3 | **Jaslim (R1)** | MOPSO, now using the shared R2 archive | ✅ Done |
+| 4 | **Jana (R2)** | MOGWO | ✅ Done |
+| 5 | R1 + R2 | 5 seeds × {MOPSO, MOGWO}, archive validation, run summary, constraint-change demo | ✅ Done |
+| 6 | **Hamza (R3)** | Random Search, Rastrigin, HV, convergence/Pareto plots, decision rule, stress test | ⏳ To do |
+
+### R1 — Jaslim: data, objectives and MOPSO (verified)
+- Checked line by line against the official assignment PDF: the generator, f1, f2, f3, the constraints and the MOPSO equations all match.
+- Added a landscape-validation figure (f1/f2/f3 slices, local-minima counts) and a 24-hour total-demand curve.
+- Her standalone code was rerun from scratch and reproduces the same `instance.npz` and the same five MOPSO archives. Her own validation tests all pass.
+- **f1** is the worst hour of the demand-weighted unmet fraction. Coverage of a demand point is `exp(-d²/(2·0.12²))`, where `d` is the distance to the nearest gateway. **f2** is the mean bilinearly interpolated risk at the 6 gateways. **f3** is the mean depot distance divided by √2.
+- MOPSO uses w = 0.7, c1 = c2 = 1.5, zero initial velocity and velocity clipping to ±0.2. Personal bests are feasibility-first, and each particle picks its leader by crowding tournament. Each run makes exactly 3000 evaluations.
+- After integration, MOPSO runs on the shared R2 archive. Its archives match her original results to within 1e-16.
+
+### R2 — Jana: constraints, Pareto utilities, archive and MOGWO
+- **Violation:** `V = bounds + Σ max(0, 0.08 − ‖pₖ−pₗ‖) + Σ max(0, 0.09 − ‖pₖ−c_z‖)`. A solution is feasible when `V ≤ 1e-9`. `violation_parts()` shows each term separately.
+- **Feasibility-first `compare()`:** a feasible solution beats an infeasible one. Between two infeasible solutions, the lower V wins. Between two feasible solutions, Pareto dominance decides.
+- **Crowding distance:** boundary solutions get ∞, so the objective extremes are never pruned.
+- **`Archive` (capacity 100):**
+  - Accepts only feasible solutions.
+  - Rejects duplicate objective vectors and dominated candidates, and removes members the new solution dominates.
+  - Above 100 members, it prunes the most crowded solution.
+  - `leader()` runs a binary crowding tournament (used by MOPSO). `leaders(k)` returns k distinct tournament winners (α, β, δ for MOGWO).
+- **MOGWO:** 30 wolves start from the same positions as MOPSO for each seed. For every wolf, α, β and δ are chosen by tournament: distinct when the archive has at least 3 members, with replacement if it has fewer, and the least-violation candidate if it is empty. Each leader gives an estimate `X_L = L − A·|C·L − x|` with `A = 2a·r1 − a` and `C = 2·r2`. The new position is the clipped average of the three estimates. `a = 2 − 2k/98` falls from 2 to 0 over the 99 updates.
+- **Validation (all 10 runs pass):**
+  - exactly 3000 evaluations per run;
+  - archives are feasible, non-dominated, without duplicates, and their stored objectives match a fresh evaluation;
+  - MOPSO and MOGWO start from identical positions.
+
+| Method | Median archive size (IQR) | Median feasible fraction | Runtime per run |
+|---|---|---|---|
+| MOPSO | 85 (83–94) | 0.413 | ≈ 0.34 s |
+| MOGWO | 82 (78–83) | 0.460 | ≈ 0.70 s |
+
+### R3 — Hamza: what is left (add as Part 6 of the notebook)
+Part 6 should reuse `Problem`, `violation`, `Archive`, `dominates` and the saved `results/*.npz` files.
+- **Random Search:** 3000 uniform candidates per seed for seeds 0–4, inserted into the same `Archive`. Save the runs in the same `.npz` format.
+- **Rastrigin check:** single-objective PSO with 30 particles and 1500 evaluations, plus the 3-D surface figure.
+- **Metrics:** hypervolume with reference `[1.1, 1.1, 1.1]` on the capped final archives, median and IQR per method, and `results/runs.csv` with method, seed, evals, f1/f2/f3, HV, feasible fraction and seconds.
+- **Convergence:** median best-so-far HV at 300, 600, …, 3000 evaluations. Use `history_objectives` and `history_violation`, keeping only feasible non-dominated points.
+- **Figures:** pairwise Pareto plots (f1/f2, f1/f3, f2/f3) and the selected gateway layout with forbidden zones.
+- **Decision rule:** keep solutions with f2 ≤ 0.35, then take the smallest f1, breaking ties by smaller f3.
+- **Stress test:** `D2 = problem.D.copy(); D2[8:12, 0:10] *= 1.5; Problem(D=D2)`. Recompute the archive's f1 with the same coordinates.
+
+### Still to do as a team
+Final report (≤ 5 pages) · individual contribution summaries (≤ 150 words each).
 
 ---
 
