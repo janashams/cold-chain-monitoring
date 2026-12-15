@@ -1,3 +1,7 @@
+> ## ⚠️ OLD VERSION — archived, not the final submission
+> This branch (`old-versions`) keeps the earlier work exactly as it was pushed before the final implementation: Jaslim's standalone R1 zip, Hamza's first R3 notebook, and the older results.
+> **The final implementation is on the [`main`](https://github.com/janashams/cold-chain-monitoring/tree/main) branch.** Use `main` for running, reviewing and grading.
+
 # Cold-Chain Monitoring — Swarm Intelligence Final Project (Team S2–02)
 
 Multi-objective placement of **six monitoring gateways** in a simulated cold-storage environment, optimized with **MOPSO**, **MOGWO**, and a **Random Search** baseline.
