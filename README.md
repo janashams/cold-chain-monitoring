@@ -18,7 +18,7 @@ pip install -r requirements.txt
 jupyter nbconvert --to notebook --execute --inplace cold_chain_main.ipynb
 ```
 
-Or open it in Jupyter / VS Code and choose **Restart & Run All** (about 15 s on a laptop).
+Or open it in Jupyter / VS Code and choose **Restart & Run All** (about 30 s on a laptop).
 
 ## Repository structure
 
@@ -28,10 +28,11 @@ Or open it in Jupyter / VS Code and choose **Restart & Run All** (about 15 s on 
 ├── requirements.txt             # numpy, scipy, matplotlib, jupyter
 ├── cold_chain_main.ipynb        # MAIN WORK: all roles, run top to bottom
 ├── instance.npz                 # generated data (seed 2610), written by the notebook
-├── Jaslim_R1_Final_Tested.zip   # Jaslim's original standalone R1 hand-over (archived)
 ├── results/
 │   ├── mopso_seed_{0..4}.npz    # final archive + full 3000-evaluation history per run
 │   ├── mogwo_seed_{0..4}.npz    # same format as MOPSO
+│   ├── random_seed_{0..4}.npz   # Random Search baseline, same format
+│   ├── runs.csv                 # run-level CSV: method, seed, evaluations, f1/f2/f3, HV, feasible fraction, seconds
 │   └── r1_r2_run_summary.csv    # archive size, feasible fraction, runtime, best f1/f2/f3
 └── figures/
     ├── risk_and_nodes.png       # demand points over the 40×40 risk raster
@@ -41,21 +42,26 @@ Or open it in Jupyter / VS Code and choose **Restart & Run All** (about 15 s on 
     ├── worst_hour_vs_average.png# why the worst hour matters (S2-02 discussion point)
     ├── mogwo_a_schedule.png     # MOGWO a: 2 → 0 over 99 updates
     ├── r2_leader_selection.png  # crowding tournament favours isolated solutions
-    └── r2_integration_seed0_f1_f2.png
+    ├── r2_integration_seed0_f1_f2.png
+    ├── rastrigin_surface.png    # Rastrigin 3-D surface + PSO best
+    ├── convergence_hv.png       # median best-so-far HV vs evaluations (3 methods)
+    ├── pareto_f1_f2.png / pareto_f1_f3.png / pareto_f2_f3.png
+    └── selected_gateway_layout.png # chosen layout, objective values, feasibility, stress effect
 ```
 
 ## Notebook layout and progress by role
 
 | Part | Owner | Content | Status |
 |---|---|---|---|
-| Intro | — | Project introduction: problem, data modalities, formulation, methods, protocol |
+| Intro | — | Project introduction: problem, data modalities, formulation, methods, protocol | ✅ Done |
 | 0 | — | Setup, constants (30 agents, 99 updates, 5 seeds, cap 100, V ≤ 1e-9) | ✅ Done |
 | 1 | **Jaslim (R1)** | Data generator (seed 2610), objectives f1/f2/f3, data and landscape plots | ✅ Done and verified |
 | 2 | **Jana (R2)** | Violation `V`, feasibility, dominance, feasibility-first comparison, crowding distance, shared archive, leader tournaments, unit tests | ✅ Done |
 | 3 | **Jaslim (R1)** | MOPSO, now using the shared R2 archive | ✅ Done |
 | 4 | **Jana (R2)** | MOGWO | ✅ Done |
 | 5 | R1 + R2 | 5 seeds × {MOPSO, MOGWO}, archive validation, run summary, constraint-change demo | ✅ Done |
-| 6 | **Hamza (R3)** | Random Search, Rastrigin, HV, convergence/Pareto plots, decision rule, stress test | ⏳ To do |
+| 6 | **Hamza (R3)** | Random Search, Rastrigin, HV, convergence/Pareto plots, decision rule, stress test, interpretation | ✅ Done |
+| End | Team | Conclusion | ✅ Done |
 
 ### R1 — Jaslim: data, objectives and MOPSO (verified)
 - Checked line by line against the official assignment PDF: the generator, f1, f2, f3, the constraints and the MOPSO equations all match.
@@ -85,18 +91,34 @@ Or open it in Jupyter / VS Code and choose **Restart & Run All** (about 15 s on 
 | MOPSO | 85 (83–94) | 0.413 | ≈ 0.34 s |
 | MOGWO | 82 (78–83) | 0.460 | ≈ 0.70 s |
 
-### R3 — Hamza: what is left (add as Part 6 of the notebook)
-Part 6 should reuse `Problem`, `violation`, `Archive`, `dominates` and the saved `results/*.npz` files.
-- **Random Search:** 3000 uniform candidates per seed for seeds 0–4, inserted into the same `Archive`. Save the runs in the same `.npz` format.
-- **Rastrigin check:** single-objective PSO with 30 particles and 1500 evaluations, plus the 3-D surface figure.
-- **Metrics:** hypervolume with reference `[1.1, 1.1, 1.1]` on the capped final archives, median and IQR per method, and `results/runs.csv` with method, seed, evals, f1/f2/f3, HV, feasible fraction and seconds.
-- **Convergence:** median best-so-far HV at 300, 600, …, 3000 evaluations. Use `history_objectives` and `history_violation`, keeping only feasible non-dominated points.
-- **Figures:** pairwise Pareto plots (f1/f2, f1/f3, f2/f3) and the selected gateway layout with forbidden zones.
-- **Decision rule:** keep solutions with f2 ≤ 0.35, then take the smallest f1, breaking ties by smaller f3.
-- **Stress test:** `D2 = problem.D.copy(); D2[8:12, 0:10] *= 1.5; Problem(D=D2)`. Recompute the archive's f1 with the same coordinates.
+### R3 — Hamza: experiments and decision analysis
+- **Random Search:** 3,000 uniform candidates per seed (0–4), inserted into the same shared `Archive`.
+- **Rastrigin sanity check:** PSO with 30 particles and 1,500 evaluations reached a best value of **0.0026** at about (0, 0), against a known minimum of 0. The 3-D surface is plotted.
+- **Hypervolume:** reference point [1.1, 1.1, 1.1] on the capped final archives. The HV function was checked against an independent Monte Carlo estimate and agrees to within 0.0002.
+- **Convergence:** median best-so-far HV at 300, 600, …, 3,000 evaluations. Pairwise Pareto plots for f1/f2, f1/f3 and f2/f3. Everything is saved in `results/runs.csv`.
+
+| Method | Median HV (IQR) | Median archive | Median feasible fraction | Runtime per run |
+|---|---|---|---|---|
+| **MOGWO** | **0.572** (0.549–0.581) | 82 | 0.460 | ≈ 0.71 s |
+| MOPSO | 0.559 (0.536–0.560) | 85 | 0.413 | ≈ 0.34 s |
+| Random | 0.525 (0.521–0.543) | 58 | 0.544 | ≈ 0.26 s |
+
+- **Comparison:**
+  - MOGWO has the best median HV and stays ahead of MOPSO along the whole median convergence curve.
+  - Both swarm methods beat Random Search in 4 of 5 seeds, and Random Search stalls after about 1,500 evaluations.
+  - The IQRs overlap, so MOGWO is better on median, not in every seed.
+- **Decision:** the risk cap f2 ≤ 0.35 applied to all 15 combined archives leaves 643 of 1,138 solutions. The rule picks the **MOPSO seed 4** layout: f1 = 0.4263, f2 = 0.3446, f3 = 0.2126, and it is feasible (V = 0).
+- **Stress test:** with `D[8:12, 0:10] × 1.5`:
+  - The chosen layout's f1 rises only to **0.4289**, and its worst hour moves from 7 to 8.
+  - **The same layout is still chosen.**
+  - The runner-up ranking changes: Random seed 4 moves up to 2nd, and MOGWO seed 3 drops to 3rd.
+  - The winner's margin over the new runner-up is only 0.025, so a stronger demand peak could change the decision.
 
 ### Still to do as a team
-Final report (≤ 5 pages) · individual contribution summaries (≤ 150 words each).
+- [x] Notebook with all parts, introduction, interpretation and conclusion (`cold_chain_main.ipynb`)
+- [x] requirements.txt · instance.npz · run-level CSV (`results/runs.csv`) · all required figures
+- [ ] Final report (≤ 5 pages)
+- [ ] Individual contribution summaries (≤ 150 words each: Jaslim, Jana, Hamza)
 
 ---
 
