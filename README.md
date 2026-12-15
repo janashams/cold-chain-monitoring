@@ -1,3 +1,7 @@
+> ## ✅ Final implementation (Team S2–02)
+> This `main` branch is the **final, complete version** of the project: one notebook, `cold_chain_main.ipynb`, with all roles (R1 Jaslim · R2 Jana · R3 Hamza), every cell explained, results, decision analysis and conclusion.
+> Earlier versions are kept for reference on the [`old-versions`](https://github.com/janashams/cold-chain-monitoring/tree/old-versions) branch.
+
 # Cold-Chain Monitoring — Swarm Intelligence Final Project (Team S2–02)
 
 Multi-objective placement of **six monitoring gateways** in a simulated cold-storage environment, optimized with **MOPSO**, **MOGWO**, and a **Random Search** baseline.
